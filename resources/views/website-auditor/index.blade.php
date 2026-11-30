@@ -47,13 +47,14 @@
             @if (session('direct_audit_result'))
                 @php($audit = session('direct_audit_result'))
                 <div class="form-notice" role="status">
-                    <strong>{{ count($audit['findings']) }} finding(s) observed</strong>
+                    <strong>{{ $audit['findings'] }} finding(s) observed · {{ str($audit['status'])->headline() }}</strong>
                     <p><code>{{ $audit['url'] }}</code></p>
                     <ul>
                         @foreach ($audit['checks'] as $check)
                             <li>{{ $check['check_key'] }}: {{ $check['outcome'] }} — {{ $check['summary'] }}</li>
                         @endforeach
                     </ul>
+                    <a class="text-link" href="{{ route('website-auditor.runs.show', $audit['scan_run_id']) }}">Open saved report</a>
                 </div>
             @endif
         </x-panel>

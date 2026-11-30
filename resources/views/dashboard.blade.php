@@ -1,14 +1,14 @@
 @extends('layouts.app')
 
-@section('title', 'Security dashboard')
+@section('title', 'Astra Command Centre')
 
 @section('workspace')
     <div class="workspace-content dashboard-content">
         <header class="workspace-heading dashboard-heading">
             <div>
-                <p class="eyebrow">WORKSPACE <span aria-hidden="true">/</span> SECURITY OVERVIEW</p>
-                <h1>Security overview</h1>
-                <p class="workspace-intro">Welcome, {{ $user->name }}. This dashboard only displays information available to your account.</p>
+                <p class="eyebrow">WORKSPACE <span aria-hidden="true">/</span> ASTRA COMMAND CENTRE</p>
+                <h1>Astra Command Centre</h1>
+                <p class="workspace-intro">Security overview for {{ $user->name }}, using saved records available to your account.</p>
             </div>
             <div class="workspace-actions">
                 <a class="button button-outline button-small" href="{{ route('profile.edit') }}">Account profile</a>
@@ -53,10 +53,29 @@
             </div>
             <div class="dashboard-posture-copy">
                 <p class="eyebrow">SECURITY STATUS</p>
-                <h2>No assessment data yet</h2>
-                <p>No security posture or score is reported because no assessments have produced records for this account. This is not a clean bill of health.</p>
+                @if (($dashboard->metrics?->completedScans ?? 0) > 0)
+                    <h2>Assessment records available</h2>
+                    <p>Completed assessment records are available below. They are limited observations, not a complete security rating or assurance that the systems are secure.</p>
+                @elseif (($dashboard->metrics?->activeAssessments ?? 0) > 0)
+                    <h2>Assessment in progress</h2>
+                    <p>There are no completed assessments yet. Refresh the relevant report for updates; no clean result is implied.</p>
+                @elseif (($dashboard->metrics?->failedAssessments ?? 0) > 0)
+                    <h2>No completed assessment data</h2>
+                    <p>Some assessments failed before completion. Review their reports; failures are not counted as successful assessments.</p>
+                @else
+                    <h2>No assessment data yet</h2>
+                    <p>No security posture or score is reported because no assessments have produced records for this account. This is not a clean bill of health.</p>
+                @endif
             </div>
-            <x-status-badge tone="muted">Not assessed</x-status-badge>
+            <x-status-badge tone="muted">
+                @if (($dashboard->metrics?->completedScans ?? 0) > 0)
+                    Recorded data
+                @elseif (($dashboard->metrics?->activeAssessments ?? 0) > 0)
+                    In progress
+                @else
+                    Not assessed
+                @endif
+            </x-status-badge>
         </x-panel>
 
         <section class="dashboard-section" aria-labelledby="activity-summary-heading">
@@ -72,10 +91,24 @@
             <div class="dashboard-metrics-grid">
                 @php
                     $summaryMetrics = [
-                        ['label' => 'Completed scans', 'value' => $dashboard->metrics?->completedScans, 'note' => 'Scanner records only'],
-                        ['label' => 'Active assessments', 'value' => $dashboard->metrics?->activeAssessments, 'note' => 'Currently running'],
-                        ['label' => 'Open findings', 'value' => $dashboard->metrics?->openFindings, 'note' => 'Requires review'],
-                        ['label' => 'File checks', 'value' => $dashboard->metrics?->fileChecks, 'note' => 'Private metadata/hash records'],
+                        [
+                            'label' => 'Completed URL scans',
+                            'value' => $dashboard->metrics?->completedUrlScans,
+                            'note' => number_format($dashboard->metrics?->urlScans ?? 0).' total · '.number_format($dashboard->metrics?->failedUrlScans ?? 0).' failed',
+                        ],
+                        [
+                            'label' => 'Completed website audits',
+                            'value' => $dashboard->metrics?->completedWebsiteAudits,
+                            'note' => number_format($dashboard->metrics?->websiteAudits ?? 0).' total · '.number_format($dashboard->metrics?->failedWebsiteAudits ?? 0).' failed',
+                        ],
+                        [
+                            'label' => 'File checks completed',
+                            'value' => $dashboard->metrics?->completedFileChecks,
+                            'note' => number_format($dashboard->metrics?->fileChecks ?? 0).' records · '.number_format($dashboard->metrics?->failedFileChecks ?? 0).' failed',
+                        ],
+                        ['label' => 'Active assessments', 'value' => $dashboard->metrics?->activeAssessments, 'note' => 'Queued or running'],
+                        ['label' => 'Failed assessments', 'value' => $dashboard->metrics?->failedAssessments, 'note' => 'Not counted as completed'],
+                        ['label' => 'Open findings', 'value' => $dashboard->metrics?->openFindings, 'note' => 'Recorded evidence to review'],
                     ];
                 @endphp
                 @foreach ($summaryMetrics as $metric)
@@ -103,6 +136,11 @@
                         {{ $dashboard->metrics === null && $dashboard->recentFindings->isEmpty() ? 'Unavailable' : $dashboard->recentFindings->count().' records' }}
                     </x-status-badge>
                 </div>
+                <div class="dashboard-severity-summary" aria-label="Open findings by severity">
+                    @foreach (['high' => 'High', 'medium' => 'Medium', 'low' => 'Low', 'informational' => 'Informational'] as $severity => $label)
+                        <span><strong>{{ $label }}</strong>{{ number_format($dashboard->metrics?->openFindingsBySeverity[$severity] ?? 0) }}</span>
+                    @endforeach
+                </div>
                 @if ($dashboard->recentFindings->isEmpty())
                     <x-empty-state
                         title="No findings to review"
@@ -126,15 +164,28 @@
             <x-panel class="dashboard-data-panel dashboard-trend-panel" aria-labelledby="trend-heading">
                 <div class="dashboard-panel-heading">
                     <div>
-                        <p class="eyebrow">TRENDS</p>
-                        <h2 id="trend-heading">Security activity</h2>
+                        <p class="eyebrow">SAVED CHECK RESULTS</p>
+                        <h2 id="trend-heading">Assessment outcomes</h2>
                     </div>
-                    <x-status-badge tone="muted">No trend data</x-status-badge>
+                    <x-status-badge tone="muted">
+                        {{ array_sum($dashboard->metrics?->checkOutcomes ?? []) }} checks
+                    </x-status-badge>
                 </div>
-                <x-empty-state
-                    title="A chart would be misleading right now."
-                    description="There are no dated scan records to visualize. Activity charts will be shown when real, account-scoped history is available."
-                />
+                @if (array_sum($dashboard->metrics?->checkOutcomes ?? []) === 0)
+                    <x-empty-state
+                        title="No check outcomes recorded"
+                        description="Outcome summaries appear here only for checks saved by your account's assessments."
+                    />
+                @else
+                    <dl class="dashboard-outcome-grid">
+                        @foreach (['passed' => 'Passed', 'finding' => 'Findings', 'inconclusive' => 'Inconclusive', 'blocked' => 'Blocked', 'error' => 'Errors'] as $outcome => $label)
+                            <div class="dashboard-outcome-card">
+                                <dt>{{ $label }}</dt>
+                                <dd>{{ number_format($dashboard->metrics->checkOutcomes[$outcome] ?? 0) }}</dd>
+                            </div>
+                        @endforeach
+                    </dl>
+                @endif
             </x-panel>
         </div>
 
@@ -143,7 +194,7 @@
                 <div class="dashboard-panel-heading">
                     <div>
                         <p class="eyebrow">HISTORY</p>
-                        <h2 id="scan-history-heading">Scan history</h2>
+                        <h2 id="scan-history-heading">Latest scan results</h2>
                     </div>
                     <x-status-badge tone="muted">
                         {{ $dashboard->metrics === null && $dashboard->scanHistory->isEmpty() ? 'Unavailable' : $dashboard->scanHistory->count().' records' }}
@@ -164,7 +215,10 @@
                             <tbody>
                                 @foreach ($dashboard->scanHistory as $scan)
                                     <tr>
-                                        <td><strong>{{ $scan->module }}</strong><span>{{ $scan->target }}</span></td>
+                                        <td>
+                                            <a class="dashboard-scan-link" href="{{ $scan->reportUrl }}">{{ $scan->module }}</a>
+                                            <span>{{ $scan->target }}</span>
+                                        </td>
                                         <td>{{ $scan->status }}</td>
                                         <td><time datetime="{{ $scan->startedAt->toIso8601String() }}">{{ $scan->startedAt->format('M j, Y H:i') }}</time></td>
                                         <td>{{ number_format($scan->findingCount) }}</td>
@@ -250,24 +304,37 @@
                         <span class="dashboard-quick-arrow" aria-hidden="true">→</span>
                     </a>
                 @endif
+                @if ($platformFeatures['ai-agent']['enabled'] || $user->isAdministrator())
+                    <a class="dashboard-quick-card" href="{{ route('agent.index') }}">
+                        <span class="dashboard-quick-mark" aria-hidden="true">06</span>
+                        <span>
+                            <strong>AI Agent</strong>
+                            <small>
+                                {{ $aiIntegrationConfigured ? 'Configuration present · not live-tested' : 'OpenRouter setup required' }}
+                                · {{ $aiModels[$aiModel] ?? $aiModel }}
+                            </small>
+                        </span>
+                        <span class="dashboard-quick-arrow" aria-hidden="true">→</span>
+                    </a>
+                @endif
                 <a class="dashboard-quick-card" href="{{ route('home') }}#modules">
-                    <span class="dashboard-quick-mark" aria-hidden="true">06</span>
+                    <span class="dashboard-quick-mark" aria-hidden="true">07</span>
                     <span><strong>Module roadmap</strong><small>Review planned capabilities</small></span>
                     <span class="dashboard-quick-arrow" aria-hidden="true">→</span>
                 </a>
                 @if ($user->isAdministrator())
                     <a class="dashboard-quick-card" href="{{ route('safe-navigation.index') }}">
-                        <span class="dashboard-quick-mark" aria-hidden="true">08</span>
+                        <span class="dashboard-quick-mark" aria-hidden="true">09</span>
                         <span><strong>Safe Navigation</strong><small>Administrator URL reputation workspace</small></span>
                         <span class="dashboard-quick-arrow" aria-hidden="true">→</span>
                     </a>
                     <a class="dashboard-quick-card" href="{{ route('admin.users.index') }}">
-                        <span class="dashboard-quick-mark" aria-hidden="true">07</span>
+                        <span class="dashboard-quick-mark" aria-hidden="true">08</span>
                         <span><strong>User management</strong><small>Administrator access</small></span>
                         <span class="dashboard-quick-arrow" aria-hidden="true">→</span>
                     </a>
                     <a class="dashboard-quick-card" href="{{ route('admin.dashboard') }}">
-                        <span class="dashboard-quick-mark" aria-hidden="true">09</span>
+                        <span class="dashboard-quick-mark" aria-hidden="true">10</span>
                         <span><strong>Platform administration</strong><small>Operational dashboard and activity</small></span>
                         <span class="dashboard-quick-arrow" aria-hidden="true">→</span>
                     </a>

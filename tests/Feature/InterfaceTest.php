@@ -2,7 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Enums\FindingVerificationState;
+use App\Enums\ScanCheckOutcome;
+use App\Enums\ScanStatus;
+use App\Enums\ScanType;
+use App\Enums\SecurityFindingSeverity;
+use App\Enums\SecurityFindingState;
 use App\Models\User;
+use App\Services\DashboardService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -57,17 +64,17 @@ class InterfaceTest extends TestCase
         $dashboard = $this->actingAs($user)->get('/dashboard');
         $dashboard
             ->assertOk()
-            ->assertSee('Security overview')
-            ->assertSee('Welcome, Primary Account.')
+            ->assertSee('Astra Command Centre')
+            ->assertSee('Security overview for Primary Account')
             ->assertSee($user->created_at->format('F Y'))
             ->assertDontSee('Other Private Account')
             ->assertSee('Not assessed')
-            ->assertSee('Completed scans')
-            ->assertSee('File checks')
+            ->assertSee('Completed URL scans')
+            ->assertSee('File checks completed')
             ->assertSee('0 records')
             ->assertSee('No findings to review')
             ->assertSee('Your scan history is empty')
-            ->assertSee('A chart would be misleading right now.')
+            ->assertSee('No check outcomes recorded')
             ->assertSee('database-health-loading')
             ->assertSee('Install App')
             ->assertSee('Connection unavailable')
@@ -78,5 +85,101 @@ class InterfaceTest extends TestCase
             ->assertSee('File Check')
             ->assertDontSee('href="/safe-navigation"', false)
             ->assertDontSee('href="/admin/users"', false);
+    }
+
+    public function test_dashboard_metrics_and_outcomes_are_scoped_and_distinguish_assessment_types_and_statuses(): void
+    {
+        $user = User::factory()->create();
+        $otherUser = User::factory()->create();
+        $asset = $user->securityAssets()->create([
+            'hostname' => 'owned.example.test',
+            'authorization_attested_at' => now(),
+        ]);
+        $otherAsset = $otherUser->securityAssets()->create([
+            'hostname' => 'private.example.test',
+            'authorization_attested_at' => now(),
+        ]);
+
+        $createRun = function (User $owner, $ownedAsset, ScanType $type, ScanStatus $status) {
+            return $owner->scanRuns()->create([
+                'security_asset_id' => $ownedAsset->id,
+                'scan_type' => $type,
+                'status' => $status,
+                'requested_at' => now(),
+                'started_at' => $status === ScanStatus::Queued ? null : now(),
+                'finished_at' => in_array($status, [ScanStatus::Completed, ScanStatus::Failed], true) ? now() : null,
+            ]);
+        };
+        $completedUrlScan = $createRun($user, $asset, ScanType::SecurityScanner, ScanStatus::Completed);
+        $failedUrlScan = $createRun($user, $asset, ScanType::SecurityScanner, ScanStatus::Failed);
+        $completedWebsiteAudit = $createRun($user, $asset, ScanType::WebsiteAudit, ScanStatus::Completed);
+        $createRun($user, $asset, ScanType::WebsiteAudit, ScanStatus::Queued);
+        $otherUserScan = $createRun($otherUser, $otherAsset, ScanType::SecurityScanner, ScanStatus::Completed);
+
+        $completedUrlScan->checkResults()->create([
+            'check_key' => 'owned_pass',
+            'outcome' => ScanCheckOutcome::Passed,
+            'summary' => 'Completed check.',
+        ]);
+        $completedUrlScan->checkResults()->create([
+            'check_key' => 'owned_finding',
+            'outcome' => ScanCheckOutcome::Finding,
+            'summary' => 'Observed finding.',
+        ]);
+        $completedWebsiteAudit->checkResults()->create([
+            'check_key' => 'owned_inconclusive',
+            'outcome' => ScanCheckOutcome::Inconclusive,
+            'summary' => 'Incomplete check.',
+        ]);
+        $otherUserScan->checkResults()->create([
+            'check_key' => 'other_pass',
+            'outcome' => ScanCheckOutcome::Passed,
+            'summary' => 'Another account check.',
+        ]);
+        $completedWebsiteAudit->findings()->create([
+            'user_id' => $user->id,
+            'rule_key' => 'owned_high_finding',
+            'title' => 'Owned finding',
+            'description' => 'An account-owned finding.',
+            'severity' => SecurityFindingSeverity::High,
+            'verification_state' => FindingVerificationState::Unverified,
+            'state' => SecurityFindingState::Open,
+            'evidence' => ['observed' => true],
+            'detected_at' => now(),
+        ]);
+        $otherUserScan->findings()->create([
+            'user_id' => $otherUser->id,
+            'rule_key' => 'other_high_finding',
+            'title' => 'Private finding',
+            'description' => 'Another account finding.',
+            'severity' => SecurityFindingSeverity::High,
+            'verification_state' => FindingVerificationState::Unverified,
+            'state' => SecurityFindingState::Open,
+            'evidence' => ['observed' => true],
+            'detected_at' => now(),
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertSee(route('scanner.runs.show', $completedUrlScan), false)
+            ->assertSee(route('website-auditor.runs.show', $completedWebsiteAudit), false)
+            ->assertDontSee('private.example.test')
+            ->assertDontSee('Private finding');
+
+        $metrics = app(DashboardService::class)->forUser($user)->metrics;
+        $this->assertSame(2, $metrics->completedScans);
+        $this->assertSame(1, $metrics->activeAssessments);
+        $this->assertSame(1, $metrics->failedAssessments);
+        $this->assertSame(2, $metrics->urlScans);
+        $this->assertSame(1, $metrics->completedUrlScans);
+        $this->assertSame(1, $metrics->failedUrlScans);
+        $this->assertSame(2, $metrics->websiteAudits);
+        $this->assertSame(1, $metrics->completedWebsiteAudits);
+        $this->assertSame(1, $metrics->openFindings);
+        $this->assertSame(1, $metrics->openFindingsBySeverity['high']);
+        $this->assertSame(1, $metrics->checkOutcomes['passed']);
+        $this->assertSame(1, $metrics->checkOutcomes['finding']);
+        $this->assertSame(1, $metrics->checkOutcomes['inconclusive']);
     }
 }

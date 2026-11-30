@@ -7,6 +7,7 @@ use Carbon\CarbonImmutable;
 final readonly class DashboardScan
 {
     public function __construct(
+        public string $reportUrl,
         public string $module,
         public string $target,
         public string $status,

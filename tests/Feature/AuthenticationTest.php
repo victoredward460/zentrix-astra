@@ -31,6 +31,27 @@ class AuthenticationTest extends TestCase
         $this->assertAuthenticatedAs($user);
         $this->assertSame(UserRole::User, $user->role);
         $this->assertTrue(Hash::check('SecurePass9!AB', $user->password));
+
+        $this->get(route('dashboard'))
+            ->assertOk()
+            ->assertDontSee('IDENTITY VERIFIED');
+    }
+
+    public function test_registration_rejects_case_insensitive_duplicate_emails_without_creating_a_second_account(): void
+    {
+        User::factory()->create(['email' => 'member@example.com']);
+
+        $this->from(route('register'))
+            ->post(route('register.store'), [
+                'name' => 'Duplicate Member',
+                'email' => ' MEMBER@EXAMPLE.COM ',
+                'password' => 'SecurePass9!AB',
+                'password_confirmation' => 'SecurePass9!AB',
+            ])
+            ->assertRedirect(route('register'))
+            ->assertSessionHasErrors('email');
+
+        $this->assertDatabaseCount('users', 1);
     }
 
     public function test_registration_can_be_disabled_without_changing_existing_accounts(): void
@@ -45,6 +66,16 @@ class AuthenticationTest extends TestCase
             'password' => 'SecurePass9!AB',
             'password_confirmation' => 'SecurePass9!AB',
         ])->assertNotFound();
+    }
+
+    public function test_login_form_is_compatible_with_browser_credential_autofill(): void
+    {
+        $this->get(route('login'))
+            ->assertOk()
+            ->assertSee('name="email" type="email"', false)
+            ->assertSee('autocomplete="username"', false)
+            ->assertSee('name="password" type="password"', false)
+            ->assertSee('autocomplete="current-password"', false);
     }
 
     public function test_login_authenticates_and_logout_ends_the_session(): void
@@ -72,6 +103,58 @@ class AuthenticationTest extends TestCase
         $this->assertGuest();
     }
 
+    public function test_existing_account_can_sign_in_again_after_logout_without_changing_its_password_hash(): void
+    {
+        $user = User::factory()->create([
+            'email' => 'persistent@example.com',
+            'password' => 'CorrectPass9!AB',
+        ]);
+        $originalHash = $user->password;
+
+        $this->post('/login', [
+            'email' => $user->email,
+            'password' => 'CorrectPass9!AB',
+        ])->assertRedirect(route('dashboard'));
+        $this->get(route('dashboard'))->assertOk();
+        $this->post('/logout')->assertRedirect(route('home'));
+
+        $this->post('/login', [
+            'email' => ' PERSISTENT@EXAMPLE.COM ',
+            'password' => 'CorrectPass9!AB',
+        ])->assertRedirect(route('dashboard'));
+
+        $this->assertAuthenticatedAs($user);
+        $this->assertSame($originalHash, $user->fresh()->password);
+    }
+
+    public function test_successful_login_shows_a_one_time_identity_transition(): void
+    {
+        $user = User::factory()->create([
+            'email' => 'transition@example.com',
+            'password' => 'CorrectPass9!AB',
+        ]);
+
+        $this->post('/login', [
+            'email' => $user->email,
+            'password' => 'CorrectPass9!AB',
+        ])->assertRedirect(route('dashboard'))
+            ->assertSessionHas('login_success', true);
+
+        $this->get(route('dashboard'))
+            ->assertOk()
+            ->assertSee('IDENTITY VERIFIED')
+            ->assertDontSee('Welcome Back')
+            ->assertDontSee('Welcome to ZENTRIX ASTRA');
+
+        $this->get(route('profile.edit'))
+            ->assertOk()
+            ->assertDontSee('IDENTITY VERIFIED');
+
+        $this->get(route('dashboard'))
+            ->assertOk()
+            ->assertDontSee('IDENTITY VERIFIED');
+    }
+
     public function test_invalid_login_is_rejected_and_throttled(): void
     {
         for ($attempt = 0; $attempt < 5; $attempt++) {
@@ -87,6 +170,7 @@ class AuthenticationTest extends TestCase
         ])->assertTooManyRequests();
 
         $this->assertGuest();
+        $this->get('/login')->assertDontSee('IDENTITY VERIFIED');
     }
 
     public function test_password_reset_mail_is_sent_without_disclosing_account_existence_and_resets_the_hash(): void

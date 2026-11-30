@@ -3,11 +3,9 @@
 namespace App\Services\Scanner;
 
 use App\Data\ScanCheckResultData;
-use App\Enums\FindingVerificationState;
 use App\Enums\ScanCheckOutcome;
 use App\Enums\ScanStatus;
 use App\Enums\ScanType;
-use App\Enums\SecurityFindingState;
 use App\Models\ScanRun;
 use App\Services\Scanner\Checks\DnsConfigurationCheck;
 use App\Services\Scanner\Checks\HttpsRedirectCheck;
@@ -17,7 +15,6 @@ use App\Services\Scanner\Checks\WebEndpointCheck;
 use App\Services\Scanner\Exceptions\DnsLookupFailed;
 use App\Services\Scanner\Exceptions\PublicTargetRejected;
 use App\Services\WebsiteAuditor\WebsiteAuditChecks;
-use Illuminate\Support\Facades\DB;
 
 class SecurityScanService
 {
@@ -29,6 +26,7 @@ class SecurityScanService
         private readonly SecurityHeadersCheck $headersCheck,
         private readonly VirusTotalHostnameCheck $virusTotalCheck,
         private readonly WebsiteAuditChecks $websiteAuditChecks,
+        private readonly ScanResultRecorder $resultRecorder,
     ) {}
 
     public function execute(int $scanRunId): void
@@ -53,7 +51,7 @@ class SecurityScanService
         try {
             $addresses = $this->targetResolver->resolve($hostname);
         } catch (PublicTargetRejected) {
-            $this->finish(
+            $this->resultRecorder->finish(
                 $scanRun,
                 [new ScanCheckResultData(
                     'target_safety',
@@ -67,7 +65,7 @@ class SecurityScanService
 
             return;
         } catch (DnsLookupFailed) {
-            $this->finish(
+            $this->resultRecorder->finish(
                 $scanRun,
                 [new ScanCheckResultData(
                     'target_safety',
@@ -98,49 +96,11 @@ class SecurityScanService
             array_push($results, ...$this->websiteAuditChecks->run($hostname, $address, $endpoints));
         }
 
-        $this->finish(
+        $this->resultRecorder->finish(
             $scanRun,
             $results,
             $endpoints->hasReachableEndpoint() ? ScanStatus::Completed : ScanStatus::Failed,
             $endpoints->hasReachableEndpoint() ? null : 'target_unreachable',
         );
-    }
-
-    /**
-     * @param  list<ScanCheckResultData>  $results
-     */
-    private function finish(ScanRun $scanRun, array $results, ScanStatus $status, ?string $failureCode): void
-    {
-        DB::transaction(function () use ($scanRun, $results, $status, $failureCode): void {
-            foreach ($results as $result) {
-                $checkResult = $scanRun->checkResults()->create([
-                    'check_key' => $result->checkKey,
-                    'outcome' => $result->outcome,
-                    'summary' => $result->summary,
-                    'evidence' => $result->evidence,
-                ]);
-
-                foreach ($result->findings as $finding) {
-                    $scanRun->findings()->create([
-                        'user_id' => $scanRun->user_id,
-                        'rule_key' => $finding->ruleKey,
-                        'title' => $finding->title,
-                        'description' => $finding->description,
-                        'recommended_action' => $finding->recommendedAction,
-                        'severity' => $finding->severity,
-                        'verification_state' => FindingVerificationState::Unverified,
-                        'state' => SecurityFindingState::Open,
-                        'evidence' => $finding->evidence,
-                        'detected_at' => now(),
-                    ]);
-                }
-            }
-
-            $scanRun->forceFill([
-                'status' => $status,
-                'failure_code' => $failureCode,
-                'finished_at' => now(),
-            ])->save();
-        });
     }
 }

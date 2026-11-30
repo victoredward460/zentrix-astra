@@ -17,6 +17,15 @@
     @stack('head')
 </head>
 <body class="min-h-screen bg-ink-950 font-sans text-slate-100 antialiased">
+    @if (session('login_success') === true)
+        <div class="login-success-overlay" data-login-success role="status" aria-live="polite">
+            <span class="login-success-mark" aria-hidden="true">
+                <span class="login-success-ring"></span>
+                <img src="{{ asset('brand/zentrix-astra-mark.svg') }}" alt="">
+            </span>
+            <strong class="login-success-verified">IDENTITY VERIFIED</strong>
+        </div>
+    @endif
     <div class="page-intro" aria-hidden="true">
         <img src="{{ asset('brand/zentrix-astra-mark.svg') }}" alt="">
         <span><strong>ZENTRIX ASTRA</strong><small>DEFENSIVE SECURITY</small></span>

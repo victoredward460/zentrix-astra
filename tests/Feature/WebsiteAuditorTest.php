@@ -2,18 +2,28 @@
 
 namespace Tests\Feature;
 
+use App\Data\EndpointScanData;
 use App\Data\HttpProbeResult;
+use App\Data\ScanCheckResultData;
+use App\Data\ScanFindingData;
 use App\Enums\AssetVerificationStatus;
+use App\Enums\ScanCheckOutcome;
 use App\Enums\ScanStatus;
 use App\Enums\ScanType;
 use App\Enums\SecurityFindingSeverity;
 use App\Jobs\ExecuteSecurityScan;
 use App\Models\SecurityAsset;
 use App\Models\User;
+use App\Services\Scanner\Checks\DnsConfigurationCheck;
+use App\Services\Scanner\Checks\HttpsRedirectCheck;
+use App\Services\Scanner\Checks\SecurityHeadersCheck;
+use App\Services\Scanner\Checks\WebEndpointCheck;
 use App\Services\Scanner\DnsResolver;
 use App\Services\Scanner\HttpProbe;
+use App\Services\Scanner\PublicTargetResolver;
 use App\Services\Scanner\SecurityScanService;
 use App\Services\Scanner\WebsitePageProbe;
+use App\Services\WebsiteAuditor\WebsiteAuditChecks;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -241,6 +251,80 @@ class WebsiteAuditorTest extends TestCase
         $this->assertSame(ScanStatus::Failed, $scanRun->fresh()->status);
         $this->assertSame('target_blocked', $scanRun->fresh()->failure_code);
         $this->assertSame(1, $scanRun->checkResults()->count());
+    }
+
+    public function test_direct_url_audit_is_saved_as_an_owned_report_without_marking_the_asset_verified(): void
+    {
+        $user = User::factory()->create();
+        $dnsResult = new ScanCheckResultData('dns_configuration', ScanCheckOutcome::Passed, 'Public DNS records observed.');
+        $endpointResult = new ScanCheckResultData('https_tls', ScanCheckOutcome::Passed, 'TLS endpoint responded.');
+        $finding = new ScanFindingData(
+            'sample_finding',
+            'Sample observed finding',
+            'A test observation.',
+            SecurityFindingSeverity::Low,
+            ['observed' => true],
+        );
+        $websiteResult = new ScanCheckResultData(
+            'website_information',
+            ScanCheckOutcome::Finding,
+            'A test finding was observed.',
+            [],
+            [$finding],
+        );
+        $endpoints = new EndpointScanData(
+            new HttpProbeResult(true, 301, [], [], null, '8.8.8.8'),
+            new HttpProbeResult(true, 200, [], [], null, '8.8.8.8'),
+            [$endpointResult],
+        );
+
+        $this->mock(PublicTargetResolver::class)
+            ->shouldReceive('resolve')->once()->with('example.com')->andReturn(['8.8.8.8']);
+        $this->mock(DnsConfigurationCheck::class)
+            ->shouldReceive('run')->once()->andReturn($dnsResult);
+        $this->mock(WebEndpointCheck::class)
+            ->shouldReceive('run')->once()->andReturn($endpoints);
+        $this->mock(HttpsRedirectCheck::class)
+            ->shouldReceive('run')->once()->andReturn(
+                new ScanCheckResultData('https_redirect', ScanCheckOutcome::Passed, 'Redirect is configured.'),
+            );
+        $this->mock(SecurityHeadersCheck::class)
+            ->shouldReceive('run')->once()->andReturn(
+                new ScanCheckResultData('security_headers', ScanCheckOutcome::Passed, 'Headers observed.'),
+            );
+        $this->mock(WebsiteAuditChecks::class)
+            ->shouldReceive('run')->once()->andReturn([$websiteResult]);
+
+        $this->actingAs($user)
+            ->post(route('website-auditor.url.store'), [
+                'url' => 'https://example.com/',
+                'authorization_confirmed' => '1',
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('direct_audit_result.findings', 1);
+
+        $scanRun = $user->scanRuns()->sole();
+        $asset = $scanRun->securityAsset;
+
+        $this->assertSame(ScanType::WebsiteAudit, $scanRun->scan_type);
+        $this->assertSame(ScanStatus::Completed, $scanRun->status);
+        $this->assertSame(5, $scanRun->checkResults()->count());
+        $this->assertDatabaseHas('security_findings', [
+            'user_id' => $user->id,
+            'scan_run_id' => $scanRun->id,
+            'rule_key' => 'sample_finding',
+        ]);
+        $this->assertSame(AssetVerificationStatus::Pending, $asset->verification_status);
+        $this->assertNull($asset->verified_at);
+
+        $this->get(route('website-auditor.index'))
+            ->assertOk()
+            ->assertSee(route('website-auditor.runs.show', $scanRun), false)
+            ->assertSee('1 finding(s) observed');
+
+        $this->get(route('website-auditor.runs.show', $scanRun))
+            ->assertOk()
+            ->assertSee('Sample observed finding');
     }
 
     private function createVerifiedAsset(User $user): SecurityAsset

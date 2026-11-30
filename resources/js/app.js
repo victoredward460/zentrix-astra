@@ -177,7 +177,7 @@ const agentModelSelect = agentApp?.querySelector('[data-agent-model]');
 const agentModelStatus = agentApp?.querySelector('[data-agent-model-status]');
 const agentModelCurrent = agentApp?.querySelector('[data-agent-current-model]');
 const agentSendButton = agentApp?.querySelector('.agent-send-button');
-let agentModelSave = Promise.resolve();
+let agentModelSave = Promise.resolve(true);
 
 if (agentModelSelect instanceof HTMLSelectElement && agentInput instanceof HTMLTextAreaElement) {
     agentModelSelect.addEventListener('change', () => {
@@ -236,6 +236,7 @@ if (agentModelSelect instanceof HTMLSelectElement && agentInput instanceof HTMLT
                 if (agentModelStatus) {
                     agentModelStatus.textContent = `Saved · ${result.label}`;
                 }
+                return true;
             } catch (error) {
                 agentModelSelect.value = previousModel;
                 const message = error instanceof Error
@@ -245,6 +246,7 @@ if (agentModelSelect instanceof HTMLSelectElement && agentInput instanceof HTMLT
                     agentModelStatus.textContent = message;
                 }
                 showNotification('Model was not changed', message);
+                return false;
             } finally {
                 delete agentModelSelect.dataset.saving;
                 agentModelSelect.disabled = false;
@@ -315,7 +317,11 @@ if (agentInput) {
 
         if (agentModelSelect?.dataset.saving === 'true') {
             event.preventDefault();
-            agentModelSave.then(() => form.requestSubmit());
+            agentModelSave.then((saved) => {
+                if (saved) {
+                    form.requestSubmit();
+                }
+            });
             return;
         }
 

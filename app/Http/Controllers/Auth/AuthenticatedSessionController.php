@@ -42,7 +42,7 @@ class AuthenticatedSessionController extends Controller
         $request->session()->regenerate();
         $auditLogger->record($request->user(), 'auth.login_succeeded');
 
-        return redirect()->intended(route('dashboard'));
+        return redirect()->intended(route('dashboard'))->with('login_success', true);
     }
 
     public function destroy(Request $request, PlatformAuditLogger $auditLogger): RedirectResponse
