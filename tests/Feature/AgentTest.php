@@ -207,22 +207,28 @@ class AgentTest extends TestCase
         ));
     }
 
-    public function test_unavailable_model_selection_is_reported_without_changing_the_saved_model(): void
+    public function test_model_selection_saves_configured_models_without_live_endpoint_discovery(): void
     {
         $discovery = \Mockery::mock(OpenRouterEndpointDiscovery::class);
-        $discovery->shouldReceive('eligibleProviders')->once()->andReturn([]);
+        $discovery->shouldNotReceive('eligibleProviders');
         $this->app->instance(OpenRouterEndpointDiscovery::class, $discovery);
         $user = User::factory()->create();
-        $originalModel = $user->aiModel();
 
         $this->actingAs($user)
             ->patchJson(route('agent.model.update'), [
                 'model' => 'nvidia/nemotron-3.5-super-vl:free',
             ])
-            ->assertUnprocessable()
-            ->assertJsonPath('message', 'OpenRouter has no available zero-cost endpoint for the configured free model, so no answer was generated. The application will not switch to a different or paid model.');
+            ->assertOk()
+            ->assertJsonPath('model', 'nvidia/nemotron-3.5-super-vl:free')
+            ->assertJsonPath('label', 'NVIDIA Nemotron 3.5 Super VL · Free');
 
-        $this->assertSame($originalModel, $user->fresh()->aiModel());
+        $this->assertSame('nvidia/nemotron-3.5-super-vl:free', $user->fresh()->aiModel());
+
+        $this->patchJson(route('agent.model.update'), [
+            'model' => 'openai/example:free',
+        ])->assertUnprocessable();
+
+        $this->assertSame('nvidia/nemotron-3.5-super-vl:free', $user->fresh()->aiModel());
     }
 
     public function test_conversation_search_and_rename_are_owner_scoped(): void

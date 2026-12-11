@@ -200,7 +200,7 @@ if (agentModelSelect instanceof HTMLSelectElement && agentInput instanceof HTMLT
             agentSendButton.disabled = true;
         }
         if (agentModelStatus) {
-            agentModelStatus.textContent = 'Checking availability and saving…';
+            agentModelStatus.textContent = 'Saving model selection…';
         }
 
         agentModelSave = (async () => {

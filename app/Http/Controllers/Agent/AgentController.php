@@ -17,7 +17,6 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
-use App\Services\AI\OpenRouterEndpointDiscovery;
 
 class AgentController extends Controller
 {
@@ -40,23 +39,13 @@ class AgentController extends Controller
         ]);
     }
 
-    public function updateModel(Request $request, OpenRouterEndpointDiscovery $endpointDiscovery): JsonResponse
+    public function updateModel(Request $request): JsonResponse
     {
         $models = (array) config('ai.openrouter.models', []);
         $validated = $request->validate([
             'model' => ['required', 'string', Rule::in(array_keys($models))],
         ]);
         $model = $validated['model'];
-
-        try {
-            if (! in_array('nvidia', $endpointDiscovery->eligibleProviders($model), true)) {
-                throw new AgentProviderException(AgentProviderFailure::ModelUnavailable);
-            }
-        } catch (AgentProviderException $exception) {
-            return response()->json([
-                'message' => $exception->userMessage(),
-            ], 422);
-        }
 
         $request->user()->forceFill(['ai_model' => $model])->save();
 
