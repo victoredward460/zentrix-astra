@@ -58,7 +58,7 @@ class InterfaceTest extends TestCase
             ->assertSee('<script src="https://cdn.botpress.cloud/webchat/v5.0/inject.js"></script>', false);
     }
 
-    public function test_authenticated_home_has_identity_transitions_on_workspace_links(): void
+    public function test_authenticated_home_has_repeatable_workspace_entry_links(): void
     {
         $user = User::factory()->create();
 
@@ -68,11 +68,20 @@ class InterfaceTest extends TestCase
             ->assertOk()
             ->assertSee('data-site-entry', false)
             ->assertSee('data-identity-overlay', false)
-            ->assertSee('data-identity-transition', false)
+            ->assertSee('data-workspace-entry', false)
+            ->assertSee('SYSTEM ACTIVATION')
             ->assertSee('IDENTITY VERIFIED')
             ->assertSee('ACCESS GRANTED');
+        $home
+            ->assertSee('ESTABLISHING SECURE SESSION...')
+            ->assertSee('ENTERING ZENTRIX ASTRA');
 
-        $this->assertSame(2, substr_count($home->getContent(), 'data-identity-transition'));
+        $this->assertSame(2, substr_count($home->getContent(), 'data-workspace-entry>'));
+        $this->assertSame(
+            2,
+            substr_count($home->getContent(), 'href="'.route('dashboard').'" data-workspace-entry'),
+        );
+        $this->assertStringNotContainsString('data-identity-transition', $home->getContent());
     }
 
     public function test_dashboard_has_scoped_empty_states_and_links_only_to_available_modules(): void

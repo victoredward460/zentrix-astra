@@ -1,9 +1,12 @@
 const entryOverlay = document.querySelector('[data-site-entry]');
 const identityOverlay = document.querySelector('[data-identity-overlay]');
+const workspaceEntrySequence = entryOverlay?.querySelector('[data-workspace-entry-sequence]');
+const workspaceEntryOnLoad = entryOverlay?.hasAttribute('data-workspace-entry-on-load') ?? false;
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-const seenKey = 'zentrix.entry.seen';
 const externalExitKey = 'zentrix.entry.external-exit';
 const internalNavigationKey = 'zentrix.entry.internal-navigation';
+let entryAnimationTimeout = null;
+let workspaceEntryInProgress = false;
 
 function readSessionValue(key) {
     try {
@@ -29,20 +32,79 @@ function removeSessionValue(key) {
     }
 }
 
-function playEntrySequence() {
+function clearEntryAnimationTimeout() {
+    if (entryAnimationTimeout !== null) {
+        window.clearTimeout(entryAnimationTimeout);
+        entryAnimationTimeout = null;
+    }
+}
+
+function hideEntryOverlay() {
     if (!entryOverlay) {
         return;
     }
 
-    entryOverlay.hidden = false;
-    entryOverlay.classList.remove('is-playing');
-    void entryOverlay.offsetWidth;
-    entryOverlay.classList.add('is-playing');
+    entryOverlay.hidden = true;
+    entryOverlay.setAttribute('aria-hidden', 'true');
+    entryOverlay.classList.remove('is-playing', 'is-workspace-playing', 'is-workspace-arrival');
+    workspaceEntrySequence?.setAttribute('aria-hidden', 'true');
+}
 
-    window.setTimeout(() => {
-        entryOverlay.hidden = true;
-        entryOverlay.classList.remove('is-playing');
+function beginEntryOverlay(animationClass) {
+    if (!entryOverlay) {
+        return false;
+    }
+
+    clearEntryAnimationTimeout();
+    entryOverlay.hidden = false;
+    entryOverlay.setAttribute('aria-hidden', 'false');
+    workspaceEntrySequence?.setAttribute(
+        'aria-hidden',
+        animationClass === 'is-workspace-playing' ? 'false' : 'true',
+    );
+    entryOverlay.classList.remove('is-playing', 'is-workspace-playing');
+    void entryOverlay.offsetWidth;
+    entryOverlay.classList.add(animationClass);
+
+    return true;
+}
+
+function playEntrySequence() {
+    if (!beginEntryOverlay('is-playing')) {
+        return;
+    }
+
+    entryAnimationTimeout = window.setTimeout(() => {
+        entryAnimationTimeout = null;
+        hideEntryOverlay();
     }, reducedMotion ? 180 : 1580);
+}
+
+function playWorkspaceEntry(destination) {
+    if (!beginEntryOverlay('is-workspace-playing')) {
+        workspaceEntryInProgress = false;
+        console.error('Workspace entry animation could not start because its overlay is missing.');
+        return;
+    }
+
+    entryAnimationTimeout = window.setTimeout(() => {
+        entryAnimationTimeout = null;
+        window.location.assign(destination.href);
+    }, reducedMotion ? 650 : 3500);
+}
+
+function playWorkspaceArrival() {
+    if (!beginEntryOverlay('is-workspace-playing')) {
+        return;
+    }
+
+    entryOverlay.classList.add('is-workspace-arrival');
+    workspaceEntryInProgress = true;
+    entryAnimationTimeout = window.setTimeout(() => {
+        entryAnimationTimeout = null;
+        workspaceEntryInProgress = false;
+        hideEntryOverlay();
+    }, reducedMotion ? 650 : 3500);
 }
 
 const navigation = performance.getEntriesByType('navigation')[0];
@@ -59,23 +121,30 @@ const referrerOrigin = (() => {
     }
 })();
 const referrerIsExternal = referrerOrigin !== null && referrerOrigin !== window.location.origin;
-const referrerIsSameOrigin = referrerOrigin === window.location.origin;
 const returningFromExternal = Boolean(readSessionValue(externalExitKey)) || referrerIsExternal;
 const recentlyNavigatedInternally = Number(readSessionValue(internalNavigationKey) ?? 0) > Date.now() - 10000;
-const firstEntry = readSessionValue(seenKey) !== '1' && !referrerIsSameOrigin;
 const directEntry = navigationType === 'navigate' && !document.referrer && !recentlyNavigatedInternally;
 const identityTransitionIsActive = identityOverlay instanceof HTMLElement && !identityOverlay.hidden;
 
 removeSessionValue(externalExitKey);
 removeSessionValue(internalNavigationKey);
-writeSessionValue(seenKey, '1');
 
-if (!identityTransitionIsActive && (firstEntry || navigationType === 'reload' || returningFromExternal || directEntry)) {
+if (workspaceEntryOnLoad) {
+    playWorkspaceArrival();
+} else if (!identityTransitionIsActive && (navigationType === 'reload' || returningFromExternal || directEntry)) {
     playEntrySequence();
 }
 
 window.addEventListener('pageshow', (event) => {
-    if (event.persisted && readSessionValue(externalExitKey)) {
+    if (!event.persisted) {
+        return;
+    }
+
+    workspaceEntryInProgress = false;
+    clearEntryAnimationTimeout();
+    hideEntryOverlay();
+
+    if (readSessionValue(externalExitKey)) {
         removeSessionValue(externalExitKey);
         playEntrySequence();
     }
@@ -104,6 +173,26 @@ document.addEventListener('click', (event) => {
         return;
     }
 
+    if (link.hasAttribute('data-workspace-entry')) {
+        if (destination.origin !== window.location.origin) {
+            return;
+        }
+
+        if (!entryOverlay || !workspaceEntrySequence) {
+            console.error('Workspace entry animation could not start because its markup is missing.');
+            return;
+        }
+
+        event.preventDefault();
+        if (workspaceEntryInProgress) {
+            return;
+        }
+
+        workspaceEntryInProgress = true;
+        playWorkspaceEntry(destination);
+        return;
+    }
+
     if (destination.origin !== window.location.origin) {
         writeSessionValue(externalExitKey, '1');
         return;
@@ -113,21 +202,6 @@ document.addEventListener('click', (event) => {
     if (`${destination.origin}${destination.pathname}${destination.search}` !== currentUrl) {
         writeSessionValue(internalNavigationKey, String(Date.now()));
     }
-
-    if (!link.hasAttribute('data-identity-transition') || !identityOverlay) {
-        return;
-    }
-
-    event.preventDefault();
-    identityOverlay.hidden = false;
-    identityOverlay.setAttribute('aria-hidden', 'false');
-    identityOverlay.classList.remove('is-playing');
-    void identityOverlay.offsetWidth;
-    identityOverlay.classList.add('is-playing');
-
-    window.setTimeout(() => {
-        window.location.assign(destination.href);
-    }, reducedMotion ? 180 : 700);
 });
 
 document.addEventListener('submit', (event) => {

@@ -17,8 +17,8 @@
     @stack('head')
 </head>
 <body class="min-h-screen bg-ink-950 font-sans text-slate-100 antialiased">
-    <x-site-entry-overlay />
-    @if (session('identity_verified') === true || (auth()->check() && request()->routeIs('home')))
+    <x-site-entry-overlay :workspace-entry-on-load="session('identity_verified') === true" />
+    @if (auth()->check() && request()->routeIs('home'))
         <div class="login-success-overlay @if (session('identity_verified') === true) is-playing @endif"
             data-identity-overlay role="status" aria-live="polite"
             @if (session('identity_verified') !== true) hidden aria-hidden="true" @else aria-hidden="false" @endif>

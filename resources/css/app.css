@@ -422,6 +422,151 @@ svg {
     animation: astra-entry-scanline 1.3s ease-in-out both;
 }
 
+.entry-workspace-sequence {
+    display: none;
+    width: min(100%, 340px);
+    gap: 16px;
+    margin-top: 16px;
+    text-align: center;
+}
+
+.site-entry-overlay.is-workspace-playing {
+    animation: astra-workspace-overlay 3.5s cubic-bezier(.2, .72, .24, 1) both;
+}
+
+.site-entry-overlay.is-workspace-arrival {
+    animation-name: astra-workspace-arrival;
+}
+
+.site-entry-overlay.is-workspace-playing .entry-frame {
+    animation: astra-workspace-frame 3.5s cubic-bezier(.18, .72, .2, 1) both;
+}
+
+.site-entry-overlay.is-workspace-playing .entry-mark-ring {
+    animation: astra-entry-ring 1.4s cubic-bezier(.25, .6, .35, 1) .18s both;
+}
+
+.site-entry-overlay.is-workspace-playing .entry-description,
+.site-entry-overlay.is-workspace-playing .entry-steps {
+    display: none;
+}
+
+.site-entry-overlay.is-workspace-playing .entry-workspace-sequence {
+    display: grid;
+}
+
+.site-entry-overlay.is-workspace-playing .entry-progress span {
+    animation: astra-entry-progress 1s cubic-bezier(.36, .05, .24, .98) .7s both;
+}
+
+.site-entry-overlay.is-workspace-playing .entry-scanline {
+    animation: astra-entry-scanline 1.2s ease-in-out .72s both;
+}
+
+.entry-workspace-activation {
+    color: #a4c7d8;
+    font: 700 8px/1.4 Oxanium, "Space Grotesk", Inter, ui-sans-serif, system-ui, sans-serif;
+    letter-spacing: .2em;
+    opacity: 0;
+}
+
+.entry-verification {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+}
+
+.entry-verification-mark {
+    display: grid;
+    width: 30px;
+    height: 30px;
+    flex: 0 0 auto;
+    place-items: center;
+    border: 1px solid rgba(112, 228, 218, .75);
+    border-radius: 50%;
+    color: #9af4df;
+    box-shadow: 0 0 20px rgba(80, 207, 220, .2), inset 0 0 12px rgba(80, 207, 220, .08);
+    opacity: 0;
+    transform: scale(.65);
+}
+
+.entry-verification-mark svg {
+    width: 17px;
+    height: 17px;
+    fill: none;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 2;
+}
+
+.entry-verification-copy,
+.entry-session-status {
+    display: grid;
+    gap: 5px;
+}
+
+.entry-verification-copy {
+    text-align: left;
+}
+
+.entry-identity,
+.entry-access,
+.entry-session-establishing,
+.entry-session-entering {
+    opacity: 0;
+    transform: translateY(5px);
+}
+
+.entry-identity,
+.entry-session-entering {
+    color: #d9f7fb;
+    font: 700 10px/1.4 Oxanium, "Space Grotesk", Inter, ui-sans-serif, system-ui, sans-serif;
+    letter-spacing: .18em;
+}
+
+.entry-access {
+    color: #78dce8;
+    font: 700 8px/1.4 Oxanium, "Space Grotesk", Inter, ui-sans-serif, system-ui, sans-serif;
+    letter-spacing: .24em;
+}
+
+.entry-session-status {
+    min-height: 34px;
+    align-content: center;
+}
+
+.entry-session-establishing {
+    color: #8ca3b4;
+    font: 700 7px/1.4 Oxanium, "Space Grotesk", Inter, ui-sans-serif, system-ui, sans-serif;
+    letter-spacing: .17em;
+}
+
+.site-entry-overlay.is-workspace-playing .entry-workspace-activation {
+    animation: astra-workspace-activation .62s ease-out .08s both;
+}
+
+.site-entry-overlay.is-workspace-playing .entry-verification-mark {
+    animation: astra-workspace-verify .45s cubic-bezier(.2, .75, .25, 1) 1.68s both;
+}
+
+.site-entry-overlay.is-workspace-playing .entry-identity {
+    animation: astra-workspace-text .4s ease-out 1.72s both;
+}
+
+.site-entry-overlay.is-workspace-playing .entry-access {
+    animation: astra-workspace-text .38s ease-out 2.2s both;
+}
+
+.site-entry-overlay.is-workspace-playing .entry-session-establishing {
+    animation: astra-workspace-text .38s ease-out 2.7s both;
+}
+
+.site-entry-overlay.is-workspace-playing .entry-session-entering {
+    animation: astra-workspace-text .38s ease-out 3.08s both;
+}
+
 .login-success-overlay {
     position: fixed;
     z-index: 200;
@@ -578,6 +723,18 @@ svg {
         animation-duration: .01ms !important;
         animation-delay: 0s !important;
     }
+
+    .site-entry-overlay.is-workspace-playing,
+    .site-entry-overlay.is-workspace-playing .entry-frame,
+    .site-entry-overlay.is-workspace-playing .entry-workspace-sequence *,
+    .site-entry-overlay.is-workspace-playing .entry-mark-ring,
+    .site-entry-overlay.is-workspace-playing .entry-progress span,
+    .site-entry-overlay.is-workspace-playing .entry-scanline {
+        animation: none !important;
+        opacity: 1;
+        transform: none;
+        visibility: visible;
+    }
 }
 
 @keyframes astra-login-success {
@@ -647,6 +804,40 @@ svg {
     0% { opacity: 0; }
     9%, 78% { opacity: 1; }
     100% { opacity: 0; }
+}
+
+@keyframes astra-workspace-overlay {
+    0% { opacity: 0; }
+    8%, 88% { opacity: 1; }
+    100% { opacity: 0; }
+}
+
+@keyframes astra-workspace-arrival {
+    0%, 88% { opacity: 1; }
+    100% { opacity: 0; }
+}
+
+@keyframes astra-workspace-frame {
+    0% { opacity: 0; transform: translateY(12px) scale(.985); }
+    14%, 90% { opacity: 1; transform: translateY(0) scale(1); }
+    100% { opacity: 0; transform: translateY(-4px) scale(.995); }
+}
+
+@keyframes astra-workspace-text {
+    from { opacity: 0; transform: translateY(5px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes astra-workspace-activation {
+    0% { opacity: 0; transform: translateY(5px); }
+    24%, 72% { opacity: 1; transform: translateY(0); }
+    100% { opacity: 0; transform: translateY(-3px); }
+}
+
+@keyframes astra-workspace-verify {
+    from { opacity: 0; transform: scale(.65); }
+    72% { opacity: 1; transform: scale(1.12); }
+    to { opacity: 1; transform: scale(1); }
 }
 
 @keyframes astra-entry-frame {

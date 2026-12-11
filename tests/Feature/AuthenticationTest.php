@@ -140,7 +140,7 @@ class AuthenticationTest extends TestCase
         $this->assertSame($originalHash, $user->fresh()->password);
     }
 
-    public function test_successful_login_shows_a_one_time_identity_transition(): void
+    public function test_successful_login_starts_the_workspace_entry_sequence_once(): void
     {
         $user = User::factory()->create([
             'email' => 'transition@example.com',
@@ -155,6 +155,7 @@ class AuthenticationTest extends TestCase
 
         $this->get(route('dashboard'))
             ->assertOk()
+            ->assertSee('data-workspace-entry-on-load', false)
             ->assertSee('IDENTITY VERIFIED')
             ->assertSee('ACCESS GRANTED')
             ->assertDontSee('Welcome Back')
@@ -162,11 +163,11 @@ class AuthenticationTest extends TestCase
 
         $this->get(route('profile.edit'))
             ->assertOk()
-            ->assertDontSee('IDENTITY VERIFIED');
+            ->assertDontSee('data-workspace-entry-on-load', false);
 
         $this->get(route('dashboard'))
             ->assertOk()
-            ->assertDontSee('IDENTITY VERIFIED');
+            ->assertDontSee('data-workspace-entry-on-load', false);
     }
 
     public function test_invalid_login_is_rejected_and_throttled(): void
@@ -184,7 +185,7 @@ class AuthenticationTest extends TestCase
         ])->assertTooManyRequests();
 
         $this->assertGuest();
-        $this->get('/login')->assertDontSee('IDENTITY VERIFIED');
+        $this->get('/login')->assertDontSee('data-identity-overlay', false);
     }
 
     public function test_password_reset_mail_is_sent_without_disclosing_account_existence_and_resets_the_hash(): void

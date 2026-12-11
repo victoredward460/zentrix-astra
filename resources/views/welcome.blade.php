@@ -30,7 +30,7 @@
                             <a class="button button-small button-outline" href="{{ route('register') }}">Create account</a>
                         @endif
                     @else
-                        <a class="button button-small button-outline" href="{{ route('dashboard') }}" data-identity-transition>
+                        <a class="button button-small button-outline" href="{{ route('dashboard') }}" data-workspace-entry>
                         Open workspace
                         <svg viewBox="0 0 20 20" aria-hidden="true">
                             <path d="M4 10h11m-4-4 4 4-4 4" />
@@ -64,7 +64,7 @@
                             @endif
                             <a class="button button-quiet" href="{{ route('login') }}">Sign in</a>
                         @else
-                            <a class="button button-primary" href="{{ route('dashboard') }}" data-identity-transition>
+                            <a class="button button-primary" href="{{ route('dashboard') }}" data-workspace-entry>
                             Open workspace
                             <svg viewBox="0 0 20 20" aria-hidden="true">
                                 <path d="M4 10h11m-4-4 4 4-4 4" />

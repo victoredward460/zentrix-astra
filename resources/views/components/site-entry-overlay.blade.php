@@ -1,4 +1,8 @@
-<div class="site-entry-overlay page-intro" data-site-entry hidden aria-hidden="true">
+@props(['workspaceEntryOnLoad' => false])
+
+<div class="site-entry-overlay page-intro" data-site-entry
+    @if ($workspaceEntryOnLoad) data-workspace-entry-on-load @endif
+    hidden aria-hidden="true">
     <div class="entry-frame">
         <div class="entry-topline">
             <span>ASTRA / ENTRY GATE</span>
@@ -17,6 +21,22 @@
                 <span>INITIALIZING INTERFACE</span>
                 <span>PREPARING WORKSPACE</span>
                 <span>DESTINATION READY</span>
+            </div>
+            <div class="entry-workspace-sequence" data-workspace-entry-sequence aria-hidden="true" role="status" aria-live="polite">
+                <span class="entry-workspace-activation">SYSTEM ACTIVATION</span>
+                <div class="entry-verification">
+                    <span class="entry-verification-mark" aria-hidden="true">
+                        <svg viewBox="0 0 24 24"><path d="m5 12.5 4.2 4.2L19 7" /></svg>
+                    </span>
+                    <span class="entry-verification-copy">
+                        <strong class="entry-identity">IDENTITY VERIFIED</strong>
+                        <strong class="entry-access">ACCESS GRANTED</strong>
+                    </span>
+                </div>
+                <div class="entry-session-status">
+                    <span class="entry-session-establishing">ESTABLISHING SECURE SESSION...</span>
+                    <strong class="entry-session-entering">ENTERING ZENTRIX ASTRA</strong>
+                </div>
             </div>
         </div>
         <div class="entry-bottomline">
