@@ -9,13 +9,10 @@
     <link rel="manifest" href="{{ asset('manifest.webmanifest') }}">
     <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}">
     <link rel="apple-touch-icon" href="{{ asset('icons/apple-touch-icon.png') }}">
-    @vite(['resources/css/app.css', 'resources/js/pwa.js'])
+    @vite(['resources/css/app.css', 'resources/js/entry-experience.js', 'resources/js/pwa.js'])
 </head>
 <body class="min-h-screen bg-ink-950 font-sans text-slate-100 antialiased">
-    <div class="page-intro" aria-hidden="true">
-        <img src="{{ asset('brand/zentrix-astra-mark.svg') }}" alt="">
-        <span><strong>ZENTRIX ASTRA</strong><small>DEFENSIVE SECURITY</small></span>
-    </div>
+    <x-site-entry-overlay />
     @yield('content')
 </body>
 </html>

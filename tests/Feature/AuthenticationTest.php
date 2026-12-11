@@ -24,7 +24,8 @@ class AuthenticationTest extends TestCase
             'password' => 'SecurePass9!AB',
             'password_confirmation' => 'SecurePass9!AB',
             'role' => 'admin',
-        ])->assertRedirect(route('dashboard'));
+        ])->assertRedirect(route('dashboard'))
+            ->assertSessionHas('identity_verified', true);
 
         $user = User::query()->where('email', 'astra.user@example.com')->firstOrFail();
 
@@ -34,7 +35,8 @@ class AuthenticationTest extends TestCase
 
         $this->get(route('dashboard'))
             ->assertOk()
-            ->assertDontSee('IDENTITY VERIFIED');
+            ->assertSee('IDENTITY VERIFIED')
+            ->assertSee('ACCESS GRANTED');
     }
 
     public function test_registration_rejects_case_insensitive_duplicate_emails_without_creating_a_second_account(): void
@@ -72,6 +74,8 @@ class AuthenticationTest extends TestCase
     {
         $this->get(route('login'))
             ->assertOk()
+            ->assertSee('data-site-entry', false)
+            ->assertSee('INITIALIZING INTERFACE')
             ->assertSee('name="email" type="email"', false)
             ->assertSee('autocomplete="username"', false)
             ->assertSee('name="password" type="password"', false)
@@ -100,6 +104,15 @@ class AuthenticationTest extends TestCase
         $this->post('/logout')->assertRedirect(route('home'));
 
         $this->assertNotSame($authenticatedSessionId, $this->app['session']->driver()->getId());
+        $this->assertGuest();
+    }
+
+    public function test_guest_direct_dashboard_access_remains_authentication_protected(): void
+    {
+        $this->get(route('dashboard'))
+            ->assertRedirect(route('login'))
+            ->assertSessionHas('url.intended', route('dashboard'));
+
         $this->assertGuest();
     }
 
@@ -138,11 +151,12 @@ class AuthenticationTest extends TestCase
             'email' => $user->email,
             'password' => 'CorrectPass9!AB',
         ])->assertRedirect(route('dashboard'))
-            ->assertSessionHas('login_success', true);
+            ->assertSessionHas('identity_verified', true);
 
         $this->get(route('dashboard'))
             ->assertOk()
             ->assertSee('IDENTITY VERIFIED')
+            ->assertSee('ACCESS GRANTED')
             ->assertDontSee('Welcome Back')
             ->assertDontSee('Welcome to ZENTRIX ASTRA');
 

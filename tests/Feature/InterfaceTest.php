@@ -31,6 +31,8 @@ class InterfaceTest extends TestCase
         $landingPage
             ->assertOk()
             ->assertSee('Security work')
+            ->assertSee('site-entry-overlay', false)
+            ->assertSee('INITIALIZING INTERFACE')
             ->assertSee('Install App')
             ->assertSee('manifest.webmanifest')
             ->assertSee('Passive scanning requires verified ownership and authorization.')
@@ -54,6 +56,23 @@ class InterfaceTest extends TestCase
         $this->get(route('login'))
             ->assertOk()
             ->assertSee('<script src="https://cdn.botpress.cloud/webchat/v5.0/inject.js"></script>', false);
+    }
+
+    public function test_authenticated_home_has_identity_transitions_on_workspace_links(): void
+    {
+        $user = User::factory()->create();
+
+        $home = $this->actingAs($user)->get(route('home'));
+
+        $home
+            ->assertOk()
+            ->assertSee('data-site-entry', false)
+            ->assertSee('data-identity-overlay', false)
+            ->assertSee('data-identity-transition', false)
+            ->assertSee('IDENTITY VERIFIED')
+            ->assertSee('ACCESS GRANTED');
+
+        $this->assertSame(2, substr_count($home->getContent(), 'data-identity-transition'));
     }
 
     public function test_dashboard_has_scoped_empty_states_and_links_only_to_available_modules(): void
